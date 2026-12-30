@@ -21,7 +21,7 @@ const tile=(p,k)=>p.locator('#support [data-help="'+k+'"]').click();
 const choose=async(p,id,i)=>{await p.locator('#trigger-'+id).click();await p.locator('#list-'+id+' [role=option]').nth(i).click()};
 function record(key){statuses.set(key,(statuses.get(key)||0)+1)}
 function serverForHub(){
-  const allowed=new Map([['/nightfall-hub/',['index.html','text/html']],...['seasons','snow','overview-desktop','monitor-overview-desktop','devices-detail-desktop','mobile-triptych'].map(n=>['/nightfall-hub/assets/'+n+'.webp',['assets/'+n+'.webp','image/webp']]),['/nightfall-hub/assets/icon.svg',['assets/icon.svg','image/svg+xml']]]);
+  const allowed=new Map([['/nightfall-hub/',['index.html','text/html']],...fs.readdirSync(path.join(root,'assets')).filter(n=>/^[a-zA-Z0-9._-]+\.(webp|svg|js|md)$/.test(n)).map(n=>['/nightfall-hub/assets/'+n,['assets/'+n,n.endsWith('.webp')?'image/webp':n.endsWith('.svg')?'image/svg+xml':n.endsWith('.js')?'application/javascript':'text/plain']])]);
   return http.createServer((req,res)=>{const a=allowed.get(new URL(req.url,'http://localhost').pathname);if(!a){res.writeHead(404);res.end();return}
     res.setHeader('content-type',a[1]);res.end(fs.readFileSync(path.join(root,a[0])))});
 }
@@ -29,7 +29,7 @@ async function run(){
  const srv=serverForHub();await new Promise(r=>srv.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+srv.address().port+'/nightfall-hub/';
  const b=await browserType.launch({headless:true,...(process.env.HUB_EXECUTABLE?{executablePath:process.env.HUB_EXECUTABLE}:{}),...(engine==='chromium'?{args:['--no-sandbox']}: {})});
  const contexts=[];const errors=[];
- async function setup({touch=false,tg=false,theme='dark',api=()=>null,sdkFail=false,imagesFail=false,captureSdk=false,locale='ru-RU',pageParam=''}={}){
+ async function setup({touch=false,tg=false,theme='dark',api=()=>null,sdkFail=false,imagesFail=false,captureSdk=false,locale='ru-RU',pageParam='',doc=()=>null,historyApi=()=>null}={}){
    const ctx=await b.newContext({hasTouch:touch,locale,viewport:{width:390,height:844},colorScheme:theme,reducedMotion:'reduce'});contexts.push(ctx);
    const p=await ctx.newPage(), requests=[];p.setDefaultTimeout(4500);p.on('pageerror',e=>{errors.push(e.message);console.error('page error:',e.message)});p.on('request',r=>requests.push([r.method(),r.url(),r.postData()]));
    await p.route(/^https:/,async r=>{
@@ -42,7 +42,24 @@ async function run(){
        if(typeof flag==='object'&&flag!==null) payload=flag;
        else if(fixtures)payload=JSON.parse(fs.readFileSync(path.join(fixtures,m[1]+'.json')));
        else payload={tag_name:['v1.33.5','v0.1.1','v0.2.0'][repoNames.indexOf(m[1])],draft:false,prerelease:false};
+       if(payload&&typeof payload.tag_name==='string'&&!Object.hasOwn(payload,'html_url'))payload.html_url='https://github.com/Nikolai752/'+m[1]+'/releases/tag/'+encodeURIComponent(payload.tag_name);
        return r.fulfill({headers:{'access-control-allow-origin':'*'},contentType:'application/json',body:JSON.stringify(payload)});
+     }
+     const hist=u.pathname.match(/^\/repos\/Nikolai752\/(nightfall-openwrt|nightfall-doctor|nightfall-relay)\/releases(?:\/tags\/(v?\d+\.\d+\.\d+))?$/);
+     if(u.hostname==='api.github.com'&&hist){
+       const flag=historyApi(hist[1],hist[2],Number(u.searchParams.get('page')||1));
+       if(flag==='offline')return r.abort();
+       if(flag==='forbidden')return r.fulfill({status:403,headers:{'access-control-allow-origin':'*'},body:'limited'});
+       const tag=hist[2]||['v1.33.5','v0.1.1','v0.2.0'][repoNames.indexOf(hist[1])];
+       const release={tag_name:tag,name:tag,draft:false,prerelease:false,published_at:'2026-12-30T11:00:00Z',html_url:'https://github.com/Nikolai752/'+hist[1]+'/releases/tag/'+tag,assets:[{name:'nightfall-root.tar.gz',state:'uploaded',size:1024,browser_download_url:'https://github.com/Nikolai752/'+hist[1]+'/releases/download/'+tag+'/nightfall-root.tar.gz'},{name:'nightfall-root.tar.gz.sig',state:'uploaded',size:64,browser_download_url:'https://github.com/Nikolai752/'+hist[1]+'/releases/download/'+tag+'/nightfall-root.tar.gz.sig'},{name:'bad.apk',state:'uploaded',size:1,browser_download_url:'https://malicious.test/fake'}],body:'<script>window.injected=true</script>'};
+       return r.fulfill({headers:{'access-control-allow-origin':'*'},contentType:'application/json',body:JSON.stringify(flag??(hist[2]?release:[release]))});
+     }
+     if(u.hostname==='raw.githubusercontent.com'&&/^\/Nikolai752\/(nightfall-openwrt|nightfall-relay|nightfall-doctor)\/refs\/tags\/v?\d+\.\d+\.\d+\/.+\.md$/.test(u.pathname)){
+       const flag=doc(u.pathname,r.request().method());
+       if(flag==='offline')return r.abort();
+       if(flag==='notfound')return r.fulfill({status:404,headers:{'access-control-allow-origin':'*'},contentType:'text/plain',body:''});
+       if(flag==='html')return r.fulfill({status:200,headers:{'access-control-allow-origin':'*'},contentType:'text/html',body:'<script>window.injected=true</script>'});
+       return r.fulfill({status:200,headers:{'access-control-allow-origin':'*'},contentType:'text/plain; charset=utf-8',body:r.request().method()==='HEAD'?'':typeof flag==='object'&&flag!==null?flag.body:'# Verified fixture\n\nRead the official guide.'});
      }
      if(u.hostname==='telegram.org'&&u.pathname==='/js/telegram-web-app.js'){
        if(sdkFail)return r.abort();
@@ -59,7 +76,9 @@ async function run(){
    const {p,requests,open}=await setup();await open();
    await p.waitForFunction(()=>document.querySelector('#release-check').textContent.includes('подтверждена')).catch(async e=>{console.error('initial release state',await p.locator('#release-check').textContent(),errors,requests.map(r=>r[1]));throw e});
    A.equal(requests.filter(x=>x[1].startsWith('https://telegram.org')).length,0);
-   A.equal(requests.filter(x=>x[1].includes('raw.githubusercontent')).length,0);
+   await p.waitForFunction(()=>!document.querySelector('[data-refresh-releases]').disabled);
+   A.equal(requests.filter(x=>x[1].includes('raw.githubusercontent')&&x[0]==='HEAD').length,4);
+   A.equal(requests.filter(x=>x[1].includes('raw.githubusercontent')&&x[0]==='GET').length,0);
    for(const [w,h] of sizes){
      await p.setViewportSize({width:w,height:h});
      for(const light of [false,true]){
@@ -121,14 +140,14 @@ async function run(){
    await p.locator('#search').fill('USB');A.equal(await p.locator('#faq details:visible').count(),1);await p.locator('#search').fill('ничегонет');await p.locator('#nomatch button').click();A.ok(await p.locator('#support').isVisible());
    await p.goBack();A.ok(await p.locator('#docs').isVisible());await p.locator('#search').fill('');A.equal(await p.locator('#faq details:visible').count(),5);
    for(let i=0;i<2;i++){const f=p.locator('#faq details').nth(i);await f.locator('summary').click();await f.locator('button').click();A.ok(await p.locator('#help-panel').isVisible());await pg(p,'docs');await f.locator('summary').click()}
-   A.equal(requests.filter(x=>x[0]!=='GET'||!!x[2]||x[1].includes('1.33.4')).length,0); // draft not transmitted
+   A.equal(requests.filter(x=>!['GET','HEAD'].includes(x[0])||!!x[2]||x[1].includes('1.33.4')).length,0); // draft not transmitted
    A.deepEqual((await p.evaluate(()=>Object.keys(localStorage))).filter(k=>k!=='nightfall-hub-theme'),[]);
    await p.reload();await pg(p,'support');await tile(p,'report');A.equal(await p.locator('#report-text').inputValue(),'');record('FAQ, browser back, private draft');
    const fail=await setup({imagesFail:true,api:n=>n==='nightfall-openwrt'?{tag_name:'v1.33.6',prerelease:false,draft:false}:n==='nightfall-relay'?'forbidden':'badjson'});await fail.open();await fail.p.waitForFunction(()=>document.querySelector('#latest-number').textContent==='v1.33.6');await pg(fail.p,'projects');
    A.ok(await fail.p.locator('#old-notes').isHidden());A.ok(await fail.p.locator('[data-fallback=nightfall-relay]').evaluate(e=>!e.hidden));A.ok(await fail.p.locator('[data-fallback=nightfall-openwrt]').evaluate(e=>e.hidden));for(const n of repoNames.slice(1))A.ok((await fail.p.locator('[data-status="'+n+'"]').innerText()).includes('30.12.2026'));
    A.ok((await fail.p.locator('#projects [data-release=nightfall-openwrt]').getAttribute('href')).endsWith('v1.33.6'));
    await pg(fail.p,'gallery');for(const el of await fail.p.locator('.gallery').all()){await el.scrollIntoViewIfNeeded();await el.locator('.gallery-error').waitFor();A.ok(await el.locator('.gallery-error a').getAttribute('href'))}record('partial failure + gallery fallback');
-   for(const bad of [{draft:true,prerelease:false,tag_name:'v9.9.9'},{draft:false,prerelease:true,tag_name:'v9.9.9'},{draft:false,prerelease:false,tag_name:'v9-beta'},'offline']){
+   for(const bad of [{draft:true,prerelease:false,tag_name:'v9.9.9'},{draft:false,prerelease:true,tag_name:'v9.9.9'},{draft:false,prerelease:false,tag_name:'v9-beta'},{draft:false,prerelease:false,tag_name:'v9.9.9',html_url:'https://malicious.test/v9.9.9'},'offline']){
      const f=await setup({api:()=>bad});await f.open();await f.p.waitForFunction(()=>document.querySelector('#release-check').textContent.includes('30.12.2026')&&!document.querySelector('#release-check').textContent.includes('проверяем'));A.equal(await f.p.locator('#latest-number').innerText(),'v1.33.5');await f.ctx.close();record('offline/invalid release');
    }
    const stall=await setup();await stall.p.addInitScript(()=>{
@@ -157,13 +176,13 @@ async function run(){
            if(id==='news'){await pg(q,'home');await q.locator('#home [data-go=news]').click()}else await pg(q,id);
            A.equal(await q.locator('.view.active').getAttribute('id'),id);
            A.equal(await q.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
-           A.equal(await q.locator('.view.active').evaluate(e=>/[А-Яа-яЁё]/.test(e.innerText)),false,'untranslated view '+id+' '+code);
+           A.equal(await q.locator('.view.active').evaluate(e=>/[А-Яа-яЁё]/.test(e.innerText.replaceAll('Русский',''))),false,'untranslated view '+id+' '+code);
            record('localized screen/theme/viewport');
          }
          await pg(q,'support');
          for(const key of ['install','update','diagnose','report']){
            await tile(q,key);A.ok(await q.locator('#help-panel').isVisible());
-           A.equal(await q.locator('#help-panel').evaluate(e=>/[А-Яа-яЁё]/.test(e.innerText)),false,'untranslated guide '+key+' '+code);
+           A.equal(await q.locator('#help-panel').evaluate(e=>/[А-Яа-яЁё]/.test(e.innerText.replaceAll('Русский',''))),false,'untranslated guide '+key+' '+code);
            A.equal(await q.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
            record('localized guide/theme/viewport');
          }
@@ -190,6 +209,98 @@ async function run(){
    await deep.p.locator('.expand-photo').first().tap();A.ok(await deep.p.evaluate(()=>backShown));await deep.p.evaluate(()=>hostBack());await deep.p.waitForFunction(()=>!document.querySelector('#photo-dialog').open&&!window.backShown);A.equal(await deep.p.locator('.view.active').getAttribute('id'),'gallery');A.equal(await deep.p.evaluate(()=>backShown),false);record('Telegram deep link and image back');
    const invalid=await setup({tg:true,pageParam:'not_a_route'});await invalid.open();A.equal(await invalid.p.locator('.view.active').getAttribute('id'),'home');
    record('unsupported deep link fallback');
+   let phase='first';
+   const live=await setup({api:n=>{
+     if(phase==='failed')return n==='nightfall-openwrt'?'offline':n==='nightfall-relay'?'forbidden':null;
+     const tag=n==='nightfall-openwrt'?(phase==='first'?'v1.33.6':phase==='auto'?'v1.33.8':'v1.33.7'):n==='nightfall-relay'?'v0.1.2':'v0.2.1';
+     return {tag_name:tag,name:phase==='first'&&n==='nightfall-openwrt'?'<img src=x onerror=window.injected=true>':'Official release',published_at:n==='nightfall-openwrt'?'2026-12-30T14:00:00Z':n==='nightfall-relay'?'2026-12-30T15:00:00Z':'2026-12-29T10:00:00Z',html_url:'https://github.com/Nikolai752/'+n+'/releases/tag/'+tag,body:'<script>window.injected=true</script> rm -rf /',draft:false,prerelease:false};
+   },doc:(url)=>url.includes('PACKAGED-INSTALLS')?'notfound':url.includes('backup-restore')?'html':null});
+   await live.open();const a=live.p;await a.waitForFunction(()=>!document.querySelector('[data-refresh-releases]').disabled);
+   A.equal(await a.locator('#latest-number').innerText(),'v1.33.6');
+   A.equal(await a.locator('#home-news-title').innerText(),'Nightfall Relay v0.1.2');
+   A.ok((await a.locator('#home-news-link').getAttribute('href')).endsWith('/nightfall-relay/releases/tag/v0.1.2'));
+   await pg(a,'home');await a.locator('#home [data-go=news]').click();
+   A.equal(await a.locator('#release-feed .release-card').count(),3);
+   A.ok((await a.locator('#feed-nightfall-openwrt .feed-title').innerText()).includes('<img'));
+   A.equal(await a.locator('#feed-nightfall-openwrt img').count(),0);
+   A.equal(await a.evaluate(()=>window.injected),undefined);
+   A.ok(!(await a.locator('#release-feed').innerText()).includes('rm -rf'));
+   A.ok((await a.locator('#feed-nightfall-openwrt a').getAttribute('href')).startsWith('https://github.com/Nikolai752/nightfall-openwrt/releases/tag/'));
+   await pg(a,'docs');A.ok((await a.locator('#docs-release-status').innerText()).includes('2 из 4'));
+   A.ok(!(await a.locator('#apk-faq-summary').innerText()).includes('публичного APK-канала нет'));
+   A.ok((await a.locator('#faq [data-doc="docs/PACKAGED-INSTALLS"]').getAttribute('href')).includes('/v1.33.5/'));
+   A.ok(await a.locator('#faq [data-doc="docs/PACKAGED-INSTALLS"] + .doc-meta').evaluate(e=>e.dataset.state==='fallback'));
+   await pg(a,'support');await tile(a,'install');
+   A.ok((await a.locator('#install-link').getAttribute('href')).endsWith('/v1.33.6/README.md'));
+   await choose(a,'mode',2);A.ok((await a.locator('#install-link').getAttribute('href')).endsWith('/v1.33.5/docs/PACKAGED-INSTALLS.md'));
+   phase='failed';await pg(a,'home');await a.locator('#home [data-refresh-releases]').click();await a.waitForFunction(()=>!document.querySelector('[data-refresh-releases]').disabled);
+   A.equal(await a.locator('#latest-number').innerText(),'v1.33.6');A.ok((await a.locator('#release-check').innerText()).includes('последняя проверка'));A.ok((await a.locator('#home-news-title').innerText()).includes('v0.1.2'));A.ok((await a.locator('#home-news-status').innerText()).includes('Не удалось'));
+   phase='recovered';await a.locator('#home [data-refresh-releases]').click();await a.waitForFunction(()=>!document.querySelector('[data-refresh-releases]').disabled);A.equal(await a.locator('#latest-number').innerText(),'v1.33.7');
+   await a.locator('#language summary').click();await a.locator('[data-language=en]').click();await a.waitForFunction(()=>document.querySelector('#docs-release-status').textContent.includes('2 of 4'));
+   await pg(a,'docs');A.ok((await a.locator('#faq [data-doc="docs/PACKAGED-INSTALLS"]').getAttribute('href')).endsWith('PACKAGED-INSTALLS.en.md'));
+   A.ok((await a.locator('#faq [data-doc="docs/PACKAGED-INSTALLS"] + .doc-meta').textContent()).includes('verified fallback'));
+   A.ok(live.requests.filter(x=>x[1].includes('raw.githubusercontent')).every(x=>x[0]==='HEAD'&&!x[2]));
+   phase='auto';await a.evaluate(()=>{window.realNow=Date.now;Date.now=()=>window.realNow()+6*60*1000;window.dispatchEvent(new Event('focus'))});
+   await a.waitForFunction(()=>document.querySelector('#latest-number').textContent==='v1.33.8'&&!document.querySelector('[data-refresh-releases]').disabled);
+   await a.evaluate(()=>{Date.now=window.realNow});record('live news, verified docs, stale retention, recovery, automatic visibility refresh, XSS, locale');
+   await p.setViewportSize({width:390,height:844});await pg(p,'projects');
+   await p.locator('.release-center-cta [data-release-open]').click();await p.locator('#rc-panel .rc-release-card').first().waitFor();
+   A.equal(await p.locator('.view.active').getAttribute('id'),'releases');
+   A.equal(await p.locator('.nav [aria-current]').getAttribute('data-go'),'projects');
+   await p.locator('#rc-panel .rc-release-card button').first().click();
+   await p.locator('#rc-panel .rc-asset').first().waitFor();
+   A.equal(await p.locator('#rc-panel .rc-asset').count(),2);A.ok(!(await p.locator('#rc-panel').innerText()).includes('bad.apk'));
+   A.ok((await p.locator('#rc-panel .rc-asset a').first().getAttribute('href')).includes('/releases/download/v1.33.5/'));
+   A.equal(await p.evaluate(()=>window.injected),undefined);
+   await p.locator('#rc-panel button').filter({hasText:'Читать журнал изменений'}).click();await p.waitForFunction(()=>document.querySelector('#doc-reader').hidden===false&&document.querySelector('#kb-body').getAttribute('aria-busy')==='false');
+   A.ok((await p.locator('#kb-source').getAttribute('href')).endsWith('/v1.33.5/CHANGELOG.md'));
+   await p.goBack();await p.locator('#rc-panel .rc-asset').first().waitFor();
+   await p.goBack();await p.locator('#rc-panel .rc-release-card').first().waitFor();
+   record('release center history, detail, assets and Back');
+   const reader=await setup({doc:(path,method)=>method==='GET'?{body:'# Setup\n\n## Second\n\n[Read APK](docs/PACKAGED-INSTALLS.md)\n\n| Header | Value |\n|---|---|\n| x | y |\n\n```sh\necho safe\n```\n\n<script>window.injected=true</script>\n\n[unsafe](javascript:window.injected=true)'}:null});
+   await reader.open();const r=reader.p;await pg(r,'docs');A.equal(await r.locator('#kb-list .kb-card').count(),29);
+   await r.locator('#kb-search').fill('apk');A.ok(await r.locator('#kb-list .kb-card').count()>0);await r.locator('#kb-search').fill('');
+   await r.locator('[data-doc-open=openwrt-main]').click();await r.locator('#kb-body table').waitFor();
+   A.ok(await r.locator('#doc-reader').isVisible());A.equal(await r.locator('#kb-body script').count(),0);A.equal(await r.locator('#kb-body a[href^="javascript:"]').count(),0);
+   A.equal(await r.locator('#kb-body code').innerText(),'echo safe');A.equal(await r.evaluate(()=>window.injected),undefined);
+   await r.locator('#kb-body a').filter({hasText:'Read APK'}).click();await r.waitForFunction(()=>document.querySelector('#kb-title').textContent.includes('APK'));
+   await r.goBack();await r.locator('#kb-body table').waitFor();A.ok(await r.locator('#doc-reader').isVisible());
+   await r.goBack();A.ok(await r.locator('#doc-catalog').isVisible());
+   await pg(r,'gallery');A.equal(await r.locator('.gallery:visible').count(),12);await r.locator('[data-gallery-filter=relay]').click();A.equal(await r.locator('.gallery:visible').count(),2);await r.locator('.gallery:visible .expand-photo').first().click();A.ok(await r.locator('#photo-dialog').isVisible());await r.keyboard.press('Escape');
+   record('reader catalog, safe Markdown, crosslink, browser Back, gallery filters');
+   await pg(r,'support');await tile(r,'diagnose');await r.locator('#report-model').fill('Demo Router');await r.locator('#report-openwrt').fill('24.10');await choose(r,'report-install',3);await choose(r,'symptom',3);
+   await r.locator('#to-report').click();await r.locator('#report-text').fill('IP 192.0.2.50; user demo@example.test; token: sample-private-value');await r.locator('#report-version').fill('1.33.5');
+   const preview=await r.locator('#report-preview').inputValue();A.ok(preview.includes('Demo Router'));A.ok(!preview.includes('192.0.2.50')&&!preview.includes('demo@example.test')&&!preview.includes('sample-private-value'));
+   A.ok(reader.requests.filter(x=>x[2]||x[1].includes('sample-private-value')).length===0);
+   record('wizard context, redaction, preview, no report traffic');
+   // Negative reader cases and fully responsive release/document views.
+   const offlineReader=await setup({doc:(path,method)=>method==='GET'?'offline':null});
+   await offlineReader.open();await pg(offlineReader.p,'docs');await offlineReader.p.locator('[data-doc-open=openwrt-main]').click();
+   await offlineReader.p.waitForFunction(()=>document.querySelector('#kb-body').getAttribute('aria-busy')==='false');
+   A.ok((await offlineReader.p.locator('#kb-warning').innerText()).includes('Полный текст недоступен'));
+   A.equal(offlineReader.requests.filter(x=>x[0]==='GET'&&x[1].includes('raw.githubusercontent')).length,1);record('offline reader local fallback and bounded GET');
+   const langReader=await setup({locale:'zh-CN',doc:(path,method)=>method==='GET'&&path.endsWith('.zh-CN.md')?'notfound':null});
+   await langReader.open();await pg(langReader.p,'docs');await langReader.p.locator('[data-doc-open=openwrt-main]').click();await langReader.p.waitForFunction(()=>document.querySelector('#kb-body').getAttribute('aria-busy')==='false');
+   A.ok((await langReader.p.locator('#kb-source').getAttribute('href')).endsWith('README.en.md'));A.ok((await langReader.p.locator('#kb-warning').innerText()).includes('English'));record('reader missing translation fallback');
+   const navLang=await setup({doc:(path,method)=>method==='GET'?{body:'# Guide\n\n[English](README.en.md)\n\n[Русский](README.md)'}:null});
+   await navLang.open();await pg(navLang.p,'docs');await navLang.p.locator('[data-doc-open=openwrt-main]').click();await navLang.p.locator('#kb-body a').filter({hasText:'English'}).click();await navLang.p.waitForFunction(()=>document.documentElement.lang==='en'&&document.querySelector('#kb-source').href.endsWith('README.en.md')&&document.querySelector('#kb-body').getAttribute('aria-busy')==='false');
+   record('Markdown native language navigation');
+   for(const code of ['ru','en','zh-CN']){
+     await r.locator('#language summary').click();await r.locator('[data-language="'+code+'"]').click();
+     for(const [w,h] of [[320,568],[390,844],[844,390],[1280,800]]){
+       await r.setViewportSize({width:w,height:h});
+       for(const lt of [false,true]){
+         if(await r.locator('body').evaluate(e=>e.classList.contains('light'))!==lt)await r.locator('#theme').click();
+         await pg(r,'projects');await r.locator('.release-center-cta [data-release-open]').click();await r.locator('#rc-panel .rc-release-card').first().waitFor();
+         A.equal(await r.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);record('new view locale/theme/viewport');
+         await r.locator('#rc-panel .rc-release-card button').first().click();await r.locator('#rc-panel .rc-asset').first().waitFor();
+         A.equal(await r.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);record('new view locale/theme/viewport');
+         await pg(r,'docs');A.equal(await r.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);record('new view locale/theme/viewport');
+         await r.locator('[data-doc-open=openwrt-main]').click();await r.locator('#kb-body table').waitFor();
+         A.equal(await r.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);record('new view locale/theme/viewport');
+       }
+     }
+   }
    A.deepEqual(errors,[]);console.log(JSON.stringify({engine,version:b.version(),checks:Object.fromEntries(statuses),uncaughtErrors:errors.length},null,2));
  }finally{await b.close();srv.close()}
 }
