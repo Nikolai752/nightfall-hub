@@ -2,34 +2,40 @@
 
 [Русский](README.md) · [English](README.en.md) · [简体中文](README.zh-CN.md)
 
-Nightfall 项目的免费中心：版本发布、安装、更新、图库、文档和技术支持。
+适用于浏览器及 Telegram 小程序的 Nightfall 免费项目中心。
 
 - [打开 Nightfall Hub](https://nikolai752.github.io/nightfall-hub/)
 - [官方频道](https://t.me/nightfall_openwrt) · [社区](https://t.me/nightfall_openwrt_community)
+- [OpenWrt](https://github.com/Nikolai752/nightfall-openwrt) · [Relay](https://github.com/Nikolai752/nightfall-relay) · [Doctor](https://github.com/Nikolai752/nightfall-doctor)
 
 ## 功能
 
-- 自适应 Nightfall 界面，电脑端充分利用屏幕宽度，手机端提供紧凑底部导航，支持浅色和深色主题。五个主要栏目和动态页面支持键盘、触摸与返回操作。
-- 使用公开的 GitHub API 分别验证 OpenWrt、Relay 和 Doctor 的稳定版本。无法验证时显示带日期的快照。指南和存档动态始终指向已核实的版本。
-- 指南针对 OpenWrt 25.12 和 Nightfall v1.33.5。新安装、TAR 和固件内置 APK 分别采用不同方式。其他版本的兼容性尚未确认，请勿在已注册的 APK 软件包上直接安装 TAR。
-- 诊断命令仅用于读取数据。反馈请填写已安装的版本（如已知），而不是最新公开版本。草稿仅保存在内存中，必须手动发送；无法访问剪贴板时仍可手动选中并复制。
-- 支持俄语、英语和简体中文。初始语言由浏览器决定，用户选择的语言保存在本地。常见问题搜索及已核实的指南链接支持三种语言。
-- 六张公开演示截图：LuCI 概览、资源监视器、设备详情、移动端界面、动态四季及雪人工坊。支持放大和查看原图。
-- 主题默认跟随 Telegram 或浏览器，也可手动选择。小程序遵循客户端支持的安全区域和返回按钮；无需 Telegram SDK 也可作为普通网页使用。
+- 首页：三个项目的稳定版本、最新官方发布、动态及快捷操作。较早的 Telegram 公告保留在存档中。
+- 发布中心：每个项目最多读取三页，每页十条发布记录；稳定版本详情包含日期、文件、大小、官方链接和更新日志。按文件类型区分 TAR/APK/IPK、签名和校验和；存在签名并不表示 Hub 已验证下载的文件。安装须手动按照指南执行。
+- 经核实的 29 份 OpenWrt、Relay 和 Doctor 指南，包括更新日志、安装更新、常见问题、备份、APK、监控、季节、诊断和 WDS。内置阅读器支持目录、可滚动表格、复制、内部链接、图片及 GitHub 原文。按需加载已确认标签的完整文档；缺少翻译时明确标注原文语言，无法加载时显示已核实的备用版本或本地简要说明。
+- 图库含 12 张公开演示图片，支持筛选、放大和查看原图，不使用私人路由器数据。
+- 自助支持：路由器型号、OpenWrt 版本、安装方式、故障现象、只读诊断及报告预览。字段可选，草稿仅保存在内存中。尽可能遮盖常见 IP/MAC、令牌、密码及电子邮件；发送前请手动检查名称、SSID、路径和个人信息。
+- 自适应 Nightfall 界面、浅色/深色主题、俄语/英语/简体中文、键盘、触摸和返回操作。适配 Telegram 客户端安全区域，无 SDK 仍可作为普通网页使用。
+
+## 自动更新与来源
+
+打开、手动刷新、返回应用以及应用可见期间约每五分钟，通过公开 GitHub API 分别检查三个项目的稳定版本。关闭后不轮询，不使用凭据。发布历史在内存中缓存 15 分钟，也可手动刷新。API 不可用时明确显示内存中最后确认的结果或带日期的快照，不将其声称为最新版本。
+
+OpenWrt 的主要指南链接（README、APK、备份、展示）会检查已确认稳定标签与所选语言的文档是否可用。备用版本有明确标记。简要说明已针对 v1.33.5 核实，并不意味着所有后续版本均经过兼容性测试。完整文档按需加载，保留核实过的备用标签和原文链接。历史更新日志指向所选发布的已验证标签。
+
+路径和标签受允许列表及校验限制。发布元数据以纯文本显示，不插入 HTML 或发布正文。附件 URL 必须与官方仓库、标签及文件名一致。阅读器仅使用本地 [Marked 17.0.5](assets/MARKED-LICENSE.md) 进行词法分析，由安全令牌构建 DOM；不执行活跃 HTML，不加载任意外部图片，也不会在路由器上执行命令。
 
 ## 数据和图片
 
-无需账号、分析服务、应用服务器或付费 AI。仅在本地存储主题和语言设置。Hub 不读取 Telegram 身份或个人资料。外部链接和反馈仅由用户操作触发。版本检查通过公开的 GitHub API 完成，不使用凭据。作为小程序启动时会额外加载 Telegram 官方 SDK。
+无需注册、分析服务、广告、付费 API、客户端令牌或应用服务器。仅在本地存储主题及语言设置。Hub 不读取 Telegram 身份或个人资料。外部链接及反馈仅由用户操作触发；小程序启动时加载 Telegram 官方 SDK，普通浏览器不需要。
 
-图库缩略图随 Hub 一同提供。来源为使用模拟数据的公开 [Nightfall 功能展示](https://github.com/Nikolai752/nightfall-openwrt/blob/v1.33.5/docs/SHOWCASE.zh-CN.md)、[动态四季](https://github.com/Nikolai752/nightfall-openwrt/blob/v1.33.5/docs/media/seasons-v1.33.3.jpg) 和 [雪人工坊](https://github.com/Nikolai752/nightfall-openwrt/blob/v1.33.5/docs/media/showcase-v1.33.3/snow-workshop-desktop.jpg)。
+图库来源为使用模拟数据的公开 [OpenWrt v1.33.5 功能展示](https://github.com/Nikolai752/nightfall-openwrt/blob/v1.33.5/docs/SHOWCASE.zh-CN.md) 和 [Relay v0.1.1 截图](https://github.com/Nikolai752/nightfall-relay/tree/v0.1.1/docs/screenshots/stable-0.1.1)。WebP 缩略图随 Hub 提供，并链接至原图。
 
 ## 本地运行与测试
 
-静态文件 `index.html` 和 `assets/`，无需构建、令牌或应用服务器。可直接打开 HTML 文件，或在项目根目录运行 `python3 -m http.server 8000`。GitHub Pages 提供 `main` 分支根目录中的页面。
+静态文件 `index.html` 和 `assets/`。直接打开 HTML 或在项目根目录运行 `python3 -m http.server 8000`。GitHub Pages 提供 `main` 分支根目录中的页面。
 
-Telegram 深度链接仅接受以下路由：`projects`、`gallery`、`docs`、`support`、`news`、`install`、`update`、`diagnose`、`report`。未知参数将被忽略；普通浏览器可使用 `?page=gallery`。无需 Telegram initData 或凭据。
-
-浏览器测试模拟 GitHub 和 Telegram，不需要 Telegram 账号或路由器。
+允许的深度链接：`projects`、`releases`、`gallery`、`docs`、`support`、`news`、`install`、`update`、`diagnose`、`report`。忽略未知参数。浏览器示例：`?page=gallery`。
 
 ```sh
 npm install --no-save --package-lock=false playwright@1.62.1
@@ -38,4 +44,4 @@ HUB_BROWSER=chromium node tests/hub-smoke.cjs
 HUB_BROWSER=webkit node tests/hub-smoke.cjs
 ```
 
-可使用 `HUB_EXECUTABLE` 指定已安装的浏览器。测试覆盖两种主题下的六个页面与所有支持流程（俄语八种屏幕尺寸，英语、中文各四种尺寸），以及图库、项目导航、键盘、剪贴板、版本回退和 Telegram SDK 行为。模拟测试不能替代 Telegram 客户端上的实际测试。
+可使用 `HUB_EXECUTABLE` 指定已安装的浏览器。测试使用本地服务器、模拟 API/SDK 及演示数据，覆盖原有 320 种页面和支持流程组合、额外 96 种目录/阅读器/发布历史/详情组合，以及版本时效、超时、本地化、恶意 Markdown、链接校验、剪贴板拒绝、离线回退和返回操作。SDK 模拟测试不能替代在实体设备上的 Telegram 客户端测试。
