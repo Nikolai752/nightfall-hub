@@ -21,7 +21,7 @@ const tile=(p,k)=>p.locator('#support [data-help="'+k+'"]').click();
 const choose=async(p,id,i)=>{await p.locator('#trigger-'+id).click();await p.locator('#list-'+id+' [role=option]').nth(i).click()};
 function record(key){statuses.set(key,(statuses.get(key)||0)+1)}
 function serverForHub(){
-  const allowed=new Map([['/nightfall-hub/',['index.html','text/html']],['/nightfall-hub/assets/seasons.webp',['assets/seasons.webp','image/webp']],['/nightfall-hub/assets/snow.webp',['assets/snow.webp','image/webp']]]);
+  const allowed=new Map([['/nightfall-hub/',['index.html','text/html']],...['seasons','snow','overview-desktop','monitor-overview-desktop','devices-detail-desktop','mobile-triptych'].map(n=>['/nightfall-hub/assets/'+n+'.webp',['assets/'+n+'.webp','image/webp']]),['/nightfall-hub/assets/icon.svg',['assets/icon.svg','image/svg+xml']]]);
   return http.createServer((req,res)=>{const a=allowed.get(new URL(req.url,'http://localhost').pathname);if(!a){res.writeHead(404);res.end();return}
     res.setHeader('content-type',a[1]);res.end(fs.readFileSync(path.join(root,a[0])))});
 }
@@ -29,8 +29,8 @@ async function run(){
  const srv=serverForHub();await new Promise(r=>srv.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+srv.address().port+'/nightfall-hub/';
  const b=await browserType.launch({headless:true,...(process.env.HUB_EXECUTABLE?{executablePath:process.env.HUB_EXECUTABLE}:{}),...(engine==='chromium'?{args:['--no-sandbox']}: {})});
  const contexts=[];const errors=[];
- async function setup({touch=false,tg=false,theme='dark',api=()=>null,sdkFail=false,imagesFail=false,captureSdk=false}={}){
-   const ctx=await b.newContext({hasTouch:touch,viewport:{width:390,height:844},colorScheme:theme,reducedMotion:'reduce'});contexts.push(ctx);
+ async function setup({touch=false,tg=false,theme='dark',api=()=>null,sdkFail=false,imagesFail=false,captureSdk=false,locale='ru-RU',pageParam=''}={}){
+   const ctx=await b.newContext({hasTouch:touch,locale,viewport:{width:390,height:844},colorScheme:theme,reducedMotion:'reduce'});contexts.push(ctx);
    const p=await ctx.newPage(), requests=[];p.setDefaultTimeout(4500);p.on('pageerror',e=>{errors.push(e.message);console.error('page error:',e.message)});p.on('request',r=>requests.push([r.method(),r.url(),r.postData()]));
    await p.route(/^https:/,async r=>{
      const u=new URL(r.request().url()), m=u.pathname.match(/^\/repos\/Nikolai752\/(nightfall-openwrt|nightfall-doctor|nightfall-relay)\/releases\/latest$/);
@@ -52,7 +52,7 @@ async function run(){
      errors.push('unexpected external request '+u.origin+u.pathname);return r.abort();
    });
    if(imagesFail)await p.route('**/assets/*.webp',r=>r.abort());
-   const open=()=>p.goto(url+(tg?'#tgWebAppVersion=9.0&tgWebAppPlatform=android':''),{waitUntil:'domcontentloaded'});
+   const open=()=>p.goto(url+(tg?'#tgWebAppVersion=9.0&tgWebAppPlatform=android'+(pageParam?'&tgWebAppStartParam='+encodeURIComponent(pageParam):''):pageParam?'?page='+encodeURIComponent(pageParam):''),{waitUntil:'domcontentloaded'});
    return {p,ctx,requests,open};
  }
  try{
@@ -127,7 +127,7 @@ async function run(){
    const fail=await setup({imagesFail:true,api:n=>n==='nightfall-openwrt'?{tag_name:'v1.33.6',prerelease:false,draft:false}:n==='nightfall-relay'?'forbidden':'badjson'});await fail.open();await fail.p.waitForFunction(()=>document.querySelector('#latest-number').textContent==='v1.33.6');await pg(fail.p,'projects');
    A.ok(await fail.p.locator('#old-notes').isHidden());A.ok(await fail.p.locator('[data-fallback=nightfall-relay]').evaluate(e=>!e.hidden));A.ok(await fail.p.locator('[data-fallback=nightfall-openwrt]').evaluate(e=>e.hidden));for(const n of repoNames.slice(1))A.ok((await fail.p.locator('[data-status="'+n+'"]').innerText()).includes('30.12.2026'));
    A.ok((await fail.p.locator('#projects [data-release=nightfall-openwrt]').getAttribute('href')).endsWith('v1.33.6'));
-   await pg(fail.p,'gallery');for(const el of await fail.p.locator('.gallery').all()){await el.scrollIntoViewIfNeeded();await el.locator('.gallery-error').waitFor();A.ok(await el.locator('a').getAttribute('href'))}record('partial failure + gallery fallback');
+   await pg(fail.p,'gallery');for(const el of await fail.p.locator('.gallery').all()){await el.scrollIntoViewIfNeeded();await el.locator('.gallery-error').waitFor();A.ok(await el.locator('.gallery-error a').getAttribute('href'))}record('partial failure + gallery fallback');
    for(const bad of [{draft:true,prerelease:false,tag_name:'v9.9.9'},{draft:false,prerelease:true,tag_name:'v9.9.9'},{draft:false,prerelease:false,tag_name:'v9-beta'},'offline']){
      const f=await setup({api:()=>bad});await f.open();await f.p.waitForFunction(()=>document.querySelector('#release-check').textContent.includes('30.12.2026')&&!document.querySelector('#release-check').textContent.includes('проверяем'));A.equal(await f.p.locator('#latest-number').innerText(),'v1.33.5');await f.ctx.close();record('offline/invalid release');
    }
@@ -146,6 +146,50 @@ async function run(){
    record('SDK touch, theme, safe area, BackButton, links');
    const absent=await setup({tg:true,sdkFail:true});await absent.open();await pg(absent.p,'docs');A.ok(await absent.p.locator('#search').isVisible());record('SDK unavailable');
    const sys=await setup({theme:'light'});await sys.open();await sys.p.emulateMedia({colorScheme:'dark'});await sys.p.waitForFunction(()=>!document.body.classList.contains('light'));await sys.p.locator('#theme').click();await sys.p.reload();A.ok(await sys.p.locator('body').evaluate(e=>e.classList.contains('light')));record('standalone theme');
+   for(const [lang,code] of [['en-US','en'],['zh-CN','zh-CN']]){
+     const f=await setup({locale:lang,touch:true});await f.open();const q=f.p;
+     A.equal(await q.locator('html').getAttribute('lang'),code);
+     for(const [w,h] of [[320,568],[390,844],[844,390],[1280,800]]){
+       await q.setViewportSize({width:w,height:h});
+       for(const lt of [false,true]){
+         if(await q.locator('body').evaluate(e=>e.classList.contains('light'))!==lt)await q.locator('#theme').click();
+         for(const id of ['home','projects','gallery','docs','support','news']){
+           if(id==='news'){await pg(q,'home');await q.locator('#home [data-go=news]').click()}else await pg(q,id);
+           A.equal(await q.locator('.view.active').getAttribute('id'),id);
+           A.equal(await q.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+           A.equal(await q.locator('.view.active').evaluate(e=>/[А-Яа-яЁё]/.test(e.innerText)),false,'untranslated view '+id+' '+code);
+           record('localized screen/theme/viewport');
+         }
+         await pg(q,'support');
+         for(const key of ['install','update','diagnose','report']){
+           await tile(q,key);A.ok(await q.locator('#help-panel').isVisible());
+           A.equal(await q.locator('#help-panel').evaluate(e=>/[А-Яа-яЁё]/.test(e.innerText)),false,'untranslated guide '+key+' '+code);
+           A.equal(await q.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+           record('localized guide/theme/viewport');
+         }
+       }
+     }
+     await pg(q,'support');await tile(q,'report');await q.locator('#report-text').fill('Synthetic report');
+     await q.locator('#language summary').click();await q.locator('[data-language=ru]').click();
+     A.equal(await q.locator('html').getAttribute('lang'),'ru');A.equal(await q.locator('#report-text').inputValue(),'Synthetic report');
+     await tile(q,'install');await choose(q,'mode',2);await choose(q,'version',1);
+     await q.locator('#language summary').click();await q.locator('[data-language="'+code+'"]').click();
+     A.equal(await q.locator('#mode').inputValue(),'apk');A.equal(await q.locator('#version').inputValue(),'other');
+     A.ok((await q.locator('#install-link').getAttribute('href')).endsWith('PACKAGED-INSTALLS.'+code+'.md'));
+     await q.reload();A.equal(await q.locator('html').getAttribute('lang'),code);
+     await pg(q,'docs');await q.locator('#search').fill(code==='en'?'repository':'软件源');A.equal(await q.locator('#faq details:visible').count(),1);
+     A.ok((await q.locator('#faq a').first().getAttribute('href')).endsWith('PACKAGED-INSTALLS.'+code+'.md'));
+     record('localized search, persistence, draft, selection');
+     await f.ctx.close();
+   }
+   await p.setViewportSize({width:390,height:844});await pg(p,'home');await p.locator('[data-project=nightfall-doctor]').click();A.equal(await p.locator('.view.active').getAttribute('id'),'projects');A.equal(await p.evaluate(()=>document.activeElement.parentElement.id),'project-nightfall-doctor');
+   await pg(p,'gallery');await p.locator('.expand-photo').first().click();A.ok(await p.locator('#photo-dialog').isVisible());A.ok(await p.locator('#photo-full').evaluate(async e=>{await e.decode();return e.naturalWidth>0}));await p.keyboard.press('Escape');A.equal(await p.locator('#photo-dialog').isVisible(),false);A.ok(await p.locator('.expand-photo').first().evaluate(e=>e===document.activeElement));
+   await p.locator('.expand-photo').nth(1).click();await p.locator('#photo-close').click();A.equal(await p.locator('#photo-dialog').isVisible(),false);
+   record('project jump, accessible image viewer');
+   const deep=await setup({tg:true,touch:true,pageParam:'gallery'});await deep.open();await deep.p.waitForFunction(()=>window.calls?.includes('ready'));A.equal(await deep.p.locator('.view.active').getAttribute('id'),'gallery');
+   await deep.p.locator('.expand-photo').first().tap();A.ok(await deep.p.evaluate(()=>backShown));await deep.p.evaluate(()=>hostBack());await deep.p.waitForFunction(()=>!document.querySelector('#photo-dialog').open&&!window.backShown);A.equal(await deep.p.locator('.view.active').getAttribute('id'),'gallery');A.equal(await deep.p.evaluate(()=>backShown),false);record('Telegram deep link and image back');
+   const invalid=await setup({tg:true,pageParam:'not_a_route'});await invalid.open();A.equal(await invalid.p.locator('.view.active').getAttribute('id'),'home');
+   record('unsupported deep link fallback');
    A.deepEqual(errors,[]);console.log(JSON.stringify({engine,version:b.version(),checks:Object.fromEntries(statuses),uncaughtErrors:errors.length},null,2));
  }finally{await b.close();srv.close()}
 }
