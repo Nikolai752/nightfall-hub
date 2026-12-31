@@ -41,7 +41,7 @@ async function run(){
        if(flag==='badjson')return r.fulfill({headers:{'access-control-allow-origin':'*'},contentType:'application/json',body:'{'});
        if(typeof flag==='object'&&flag!==null) payload=flag;
        else if(fixtures)payload=JSON.parse(fs.readFileSync(path.join(fixtures,m[1]+'.json')));
-       else payload={tag_name:['v1.33.5','v0.1.1','v0.2.0'][repoNames.indexOf(m[1])],draft:false,prerelease:false};
+       else payload={tag_name:['v1.33.7','v0.1.3','v0.2.0'][repoNames.indexOf(m[1])],draft:false,prerelease:false};
        if(payload&&typeof payload.tag_name==='string'&&!Object.hasOwn(payload,'html_url'))payload.html_url='https://github.com/Nikolai752/'+m[1]+'/releases/tag/'+encodeURIComponent(payload.tag_name);
        return r.fulfill({headers:{'access-control-allow-origin':'*'},contentType:'application/json',body:JSON.stringify(payload)});
      }
@@ -50,7 +50,7 @@ async function run(){
        const flag=historyApi(hist[1],hist[2],Number(u.searchParams.get('page')||1));
        if(flag==='offline')return r.abort();
        if(flag==='forbidden')return r.fulfill({status:403,headers:{'access-control-allow-origin':'*'},body:'limited'});
-       const tag=hist[2]||['v1.33.5','v0.1.1','v0.2.0'][repoNames.indexOf(hist[1])];
+       const tag=hist[2]||['v1.33.7','v0.1.3','v0.2.0'][repoNames.indexOf(hist[1])];
        const release={tag_name:tag,name:tag,draft:false,prerelease:false,published_at:'2026-12-30T11:00:00Z',html_url:'https://github.com/Nikolai752/'+hist[1]+'/releases/tag/'+tag,assets:[{name:'nightfall-root.tar.gz',state:'uploaded',size:1024,browser_download_url:'https://github.com/Nikolai752/'+hist[1]+'/releases/download/'+tag+'/nightfall-root.tar.gz'},{name:'nightfall-root.tar.gz.sig',state:'uploaded',size:64,browser_download_url:'https://github.com/Nikolai752/'+hist[1]+'/releases/download/'+tag+'/nightfall-root.tar.gz.sig'},{name:'bad.apk',state:'uploaded',size:1,browser_download_url:'https://malicious.test/fake'}],body:'<script>window.injected=true</script>'};
        return r.fulfill({headers:{'access-control-allow-origin':'*'},contentType:'application/json',body:JSON.stringify(flag??(hist[2]?release:[release]))});
      }
@@ -143,13 +143,29 @@ async function run(){
    A.equal(requests.filter(x=>!['GET','HEAD'].includes(x[0])||!!x[2]||x[1].includes('1.33.4')).length,0); // draft not transmitted
    A.deepEqual((await p.evaluate(()=>Object.keys(localStorage))).filter(k=>k!=='nightfall-hub-theme'),[]);
    await p.reload();await pg(p,'support');await tile(p,'report');A.equal(await p.locator('#report-text').inputValue(),'');record('FAQ, browser back, private draft');
-   const fail=await setup({imagesFail:true,api:n=>n==='nightfall-openwrt'?{tag_name:'v1.33.6',prerelease:false,draft:false}:n==='nightfall-relay'?'forbidden':'badjson'});await fail.open();await fail.p.waitForFunction(()=>document.querySelector('#latest-number').textContent==='v1.33.6');await pg(fail.p,'projects');
-   A.ok(await fail.p.locator('#old-notes').isHidden());A.ok(await fail.p.locator('[data-fallback=nightfall-relay]').evaluate(e=>!e.hidden));A.ok(await fail.p.locator('[data-fallback=nightfall-openwrt]').evaluate(e=>e.hidden));for(const n of repoNames.slice(1))A.ok((await fail.p.locator('[data-status="'+n+'"]').innerText()).includes('30.12.2026'));
-   A.ok((await fail.p.locator('#projects [data-release=nightfall-openwrt]').getAttribute('href')).endsWith('v1.33.6'));
+   const fail=await setup({imagesFail:true,api:n=>n==='nightfall-openwrt'?{tag_name:'v1.33.8',prerelease:false,draft:false}:n==='nightfall-relay'?'forbidden':'badjson'});await fail.open();await fail.p.waitForFunction(()=>document.querySelector('#latest-number').textContent==='v1.33.8');await pg(fail.p,'projects');
+   A.ok(await fail.p.locator('#old-notes').isHidden());A.ok(await fail.p.locator('[data-fallback=nightfall-relay]').evaluate(e=>!e.hidden));A.ok(await fail.p.locator('[data-fallback=nightfall-openwrt]').evaluate(e=>e.hidden));for(const n of repoNames.slice(1))A.ok((await fail.p.locator('[data-status="'+n+'"]').innerText()).includes('31.12.2026'));
+   A.ok((await fail.p.locator('#projects [data-release=nightfall-openwrt]').getAttribute('href')).endsWith('v1.33.8'));
    await pg(fail.p,'gallery');for(const el of await fail.p.locator('.gallery').all()){await el.scrollIntoViewIfNeeded();await el.locator('.gallery-error').waitFor();A.ok(await el.locator('.gallery-error a').getAttribute('href'))}record('partial failure + gallery fallback');
    for(const bad of [{draft:true,prerelease:false,tag_name:'v9.9.9'},{draft:false,prerelease:true,tag_name:'v9.9.9'},{draft:false,prerelease:false,tag_name:'v9-beta'},{draft:false,prerelease:false,tag_name:'v9.9.9',html_url:'https://malicious.test/v9.9.9'},'offline']){
-     const f=await setup({api:()=>bad});await f.open();await f.p.waitForFunction(()=>document.querySelector('#release-check').textContent.includes('30.12.2026')&&!document.querySelector('#release-check').textContent.includes('проверяем'));A.equal(await f.p.locator('#latest-number').innerText(),'v1.33.5');await f.ctx.close();record('offline/invalid release');
+     const f=await setup({api:()=>bad});await f.open();await f.p.waitForFunction(()=>document.querySelector('#release-check').textContent.includes('31.12.2026')&&!document.querySelector('#release-check').textContent.includes('проверяем'));A.equal(await f.p.locator('#latest-number').innerText(),'v1.33.7');await f.ctx.close();record('offline/invalid release');
    }
+   const snapshot=await setup({api:()=>'offline'});await snapshot.open();const snap=snapshot.p;
+   await snap.waitForFunction(()=>!document.querySelector('[data-refresh-releases]').disabled);
+   A.deepEqual(await snap.locator('#home [data-version]').allTextContents(),['1.33.7','0.1.3','0.2.0']);
+   A.ok((await snap.locator('#release-check').innerText()).includes('31.12.2026'));
+   await pg(snap,'docs');A.ok((await snap.locator('#reference-version').innerText()).includes('v1.33.7'));
+   A.ok((await snap.locator('#faq [data-doc="docs/PACKAGED-INSTALLS"]').getAttribute('href')).includes('/v1.33.7/'));
+   for(const loc of ['ru','en','zh-CN']){
+     await snap.locator('#language summary').click();await snap.locator('[data-language="'+loc+'"]').click();
+     await pg(snap,'home');await snap.locator('#home [data-go=news]').click();
+     const ann=snap.locator('#news a[href="https://t.me/nightfall_openwrt/19"]');
+     A.equal(await ann.count(),1);A.equal(await snap.locator('#news a[href="https://t.me/nightfall_openwrt/15"]').count(),1);
+     A.equal(await ann.locator('..').locator('h3').innerText(),'Nightfall 1.33.7');
+     const text=await ann.locator('..').locator('p').innerText();
+     A.ok(loc==='ru'?text.includes('Обновлённый журнал'):loc==='en'?text.includes('Updated log'):text.includes('更新的日志'));
+   }
+   await snapshot.ctx.close();record('dated snapshot, pinned guides and translated announcement archive');
    const stall=await setup();await stall.p.addInitScript(()=>{
      const original=window.fetch;window.fetch=function(u,opts){if(String(u).includes('nightfall-openwrt/releases/latest'))return Promise.resolve({ok:true,json:()=>new Promise((resolve,reject)=>opts.signal.addEventListener('abort',()=>reject(Error('timed out'))))});return original.apply(this,arguments)}
    });await stall.open();await stall.p.waitForFunction(()=>document.querySelector('#release-check').textContent.includes('Не удалось'),null,{timeout:10000});record('body timeout');
@@ -212,13 +228,13 @@ async function run(){
    let phase='first';
    const live=await setup({api:n=>{
      if(phase==='failed')return n==='nightfall-openwrt'?'offline':n==='nightfall-relay'?'forbidden':null;
-     const tag=n==='nightfall-openwrt'?(phase==='first'?'v1.33.6':phase==='auto'?'v1.33.8':'v1.33.7'):n==='nightfall-relay'?'v0.1.2':'v0.2.1';
+     const tag=n==='nightfall-openwrt'?(phase==='first'?'v1.33.8':phase==='auto'?'v1.33.10':'v1.33.9'):n==='nightfall-relay'?'v0.1.4':'v0.2.1';
      return {tag_name:tag,name:phase==='first'&&n==='nightfall-openwrt'?'<img src=x onerror=window.injected=true>':'Official release',published_at:n==='nightfall-openwrt'?'2026-12-30T14:00:00Z':n==='nightfall-relay'?'2026-12-30T15:00:00Z':'2026-12-29T10:00:00Z',html_url:'https://github.com/Nikolai752/'+n+'/releases/tag/'+tag,body:'<script>window.injected=true</script> rm -rf /',draft:false,prerelease:false};
    },doc:(url)=>url.includes('PACKAGED-INSTALLS')?'notfound':url.includes('backup-restore')?'html':null});
    await live.open();const a=live.p;await a.waitForFunction(()=>!document.querySelector('[data-refresh-releases]').disabled);
-   A.equal(await a.locator('#latest-number').innerText(),'v1.33.6');
-   A.equal(await a.locator('#home-news-title').innerText(),'Nightfall Relay v0.1.2');
-   A.ok((await a.locator('#home-news-link').getAttribute('href')).endsWith('/nightfall-relay/releases/tag/v0.1.2'));
+   A.equal(await a.locator('#latest-number').innerText(),'v1.33.8');
+   A.equal(await a.locator('#home-news-title').innerText(),'Nightfall Relay v0.1.4');
+   A.ok((await a.locator('#home-news-link').getAttribute('href')).endsWith('/nightfall-relay/releases/tag/v0.1.4'));
    await pg(a,'home');await a.locator('#home [data-go=news]').click();
    A.equal(await a.locator('#release-feed .release-card').count(),3);
    A.ok((await a.locator('#feed-nightfall-openwrt .feed-title').innerText()).includes('<img'));
@@ -228,20 +244,20 @@ async function run(){
    A.ok((await a.locator('#feed-nightfall-openwrt a').getAttribute('href')).startsWith('https://github.com/Nikolai752/nightfall-openwrt/releases/tag/'));
    await pg(a,'docs');A.ok((await a.locator('#docs-release-status').innerText()).includes('2 из 4'));
    A.ok(!(await a.locator('#apk-faq-summary').innerText()).includes('публичного APK-канала нет'));
-   A.ok((await a.locator('#faq [data-doc="docs/PACKAGED-INSTALLS"]').getAttribute('href')).includes('/v1.33.5/'));
+   A.ok((await a.locator('#faq [data-doc="docs/PACKAGED-INSTALLS"]').getAttribute('href')).includes('/v1.33.7/'));
    A.ok(await a.locator('#faq [data-doc="docs/PACKAGED-INSTALLS"] + .doc-meta').evaluate(e=>e.dataset.state==='fallback'));
    await pg(a,'support');await tile(a,'install');
-   A.ok((await a.locator('#install-link').getAttribute('href')).endsWith('/v1.33.6/README.md'));
-   await choose(a,'mode',2);A.ok((await a.locator('#install-link').getAttribute('href')).endsWith('/v1.33.5/docs/PACKAGED-INSTALLS.md'));
+   A.ok((await a.locator('#install-link').getAttribute('href')).endsWith('/v1.33.8/README.md'));
+   await choose(a,'mode',2);A.ok((await a.locator('#install-link').getAttribute('href')).endsWith('/v1.33.7/docs/PACKAGED-INSTALLS.md'));
    phase='failed';await pg(a,'home');await a.locator('#home [data-refresh-releases]').click();await a.waitForFunction(()=>!document.querySelector('[data-refresh-releases]').disabled);
-   A.equal(await a.locator('#latest-number').innerText(),'v1.33.6');A.ok((await a.locator('#release-check').innerText()).includes('последняя проверка'));A.ok((await a.locator('#home-news-title').innerText()).includes('v0.1.2'));A.ok((await a.locator('#home-news-status').innerText()).includes('Не удалось'));
-   phase='recovered';await a.locator('#home [data-refresh-releases]').click();await a.waitForFunction(()=>!document.querySelector('[data-refresh-releases]').disabled);A.equal(await a.locator('#latest-number').innerText(),'v1.33.7');
+   A.equal(await a.locator('#latest-number').innerText(),'v1.33.8');A.ok((await a.locator('#release-check').innerText()).includes('последняя проверка'));A.ok((await a.locator('#home-news-title').innerText()).includes('v0.1.4'));A.ok((await a.locator('#home-news-status').innerText()).includes('Не удалось'));
+   phase='recovered';await a.locator('#home [data-refresh-releases]').click();await a.waitForFunction(()=>!document.querySelector('[data-refresh-releases]').disabled);A.equal(await a.locator('#latest-number').innerText(),'v1.33.9');
    await a.locator('#language summary').click();await a.locator('[data-language=en]').click();await a.waitForFunction(()=>document.querySelector('#docs-release-status').textContent.includes('2 of 4'));
    await pg(a,'docs');A.ok((await a.locator('#faq [data-doc="docs/PACKAGED-INSTALLS"]').getAttribute('href')).endsWith('PACKAGED-INSTALLS.en.md'));
    A.ok((await a.locator('#faq [data-doc="docs/PACKAGED-INSTALLS"] + .doc-meta').textContent()).includes('verified fallback'));
    A.ok(live.requests.filter(x=>x[1].includes('raw.githubusercontent')).every(x=>x[0]==='HEAD'&&!x[2]));
    phase='auto';await a.evaluate(()=>{window.realNow=Date.now;Date.now=()=>window.realNow()+6*60*1000;window.dispatchEvent(new Event('focus'))});
-   await a.waitForFunction(()=>document.querySelector('#latest-number').textContent==='v1.33.8'&&!document.querySelector('[data-refresh-releases]').disabled);
+   await a.waitForFunction(()=>document.querySelector('#latest-number').textContent==='v1.33.10'&&!document.querySelector('[data-refresh-releases]').disabled);
    await a.evaluate(()=>{Date.now=window.realNow});record('live news, verified docs, stale retention, recovery, automatic visibility refresh, XSS, locale');
    await p.setViewportSize({width:390,height:844});await pg(p,'projects');
    await p.locator('.release-center-cta [data-release-open]').click();await p.locator('#rc-panel .rc-release-card').first().waitFor();
@@ -250,10 +266,10 @@ async function run(){
    await p.locator('#rc-panel .rc-release-card button').first().click();
    await p.locator('#rc-panel .rc-asset').first().waitFor();
    A.equal(await p.locator('#rc-panel .rc-asset').count(),2);A.ok(!(await p.locator('#rc-panel').innerText()).includes('bad.apk'));
-   A.ok((await p.locator('#rc-panel .rc-asset a').first().getAttribute('href')).includes('/releases/download/v1.33.5/'));
+   A.ok((await p.locator('#rc-panel .rc-asset a').first().getAttribute('href')).includes('/releases/download/v1.33.7/'));
    A.equal(await p.evaluate(()=>window.injected),undefined);
    await p.locator('#rc-panel button').filter({hasText:'Читать журнал изменений'}).click();await p.waitForFunction(()=>document.querySelector('#doc-reader').hidden===false&&document.querySelector('#kb-body').getAttribute('aria-busy')==='false');
-   A.ok((await p.locator('#kb-source').getAttribute('href')).endsWith('/v1.33.5/CHANGELOG.md'));
+   A.ok((await p.locator('#kb-source').getAttribute('href')).endsWith('/v1.33.7/CHANGELOG.md'));
    await p.goBack();await p.locator('#rc-panel .rc-asset').first().waitFor();
    await p.goBack();await p.locator('#rc-panel .rc-release-card').first().waitFor();
    record('release center history, detail, assets and Back');
